@@ -87,6 +87,18 @@ async function semrush(pathSuffix) {
   }
 }
 
+/* Semrush returns issue counts in errors, warnings and notices, and the health score as
+   {value, delta}. The page reads one defects list and a plain number, so add those. */
+function normalizeSnapshot(d) {
+  if (!d || typeof d !== "object") return d;
+  const out = { ...d };
+  if (!Array.isArray(out.defects)) {
+    out.defects = [].concat(d.errors || [], d.warnings || [], d.notices || []);
+  }
+  if (out.quality && typeof out.quality === "object") out.quality = out.quality.value;
+  return out;
+}
+
 function readBody(req, limit = 512 * 1024) {
   return new Promise((resolve, reject) => {
     let n = 0;
@@ -140,7 +152,8 @@ const server = http.createServer(async (req, res) => {
       const s = u.searchParams.get("snapshot");
       if (!/^\d+$/.test(p || "")) return fail(res, 400, "project must be a numeric id");
       if (!/^[A-Za-z0-9]+$/.test(s || "")) return fail(res, 400, "snapshot must be an id");
-      return send(res, 200, JSON.stringify(await semrush(`${p}/siteaudit/snapshot/${s}`)));
+      return send(res, 200, JSON.stringify(
+        normalizeSnapshot(await semrush(`${p}/siteaudit/snapshot?snapshot_id=${s}`))));
     }
 
     // Cheap per-issue count: the response carries a total without a full snapshot fetch.
